@@ -1,0 +1,18 @@
+{
+  "ragmentor_sft": {
+    "file_name": "train_sft.jsonl",
+    "columns": {
+      "prompt": "instruction",
+      "query": "input",
+      "response": "output"
+    }
+  },
+  "ragmentor_smoke": {
+    "file_name": "smoke_sft.jsonl",
+    "columns": {
+      "prompt": "instruction",
+      "query": "input",
+      "response": "output"
+    }
+  }
+}
