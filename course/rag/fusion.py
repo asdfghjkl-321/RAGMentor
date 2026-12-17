@@ -4,19 +4,26 @@ import numpy as np
 
 
 def rrf_fuse(rankings, top_k=4, k=60):
-    """rankings: list of ranked lists of chunk dicts (each with chunk_id).
+    """Accept plain chunks or vector hits wrapping a chunk with its score.
     RRF score = sum over lists of 1/(k + rank), rank starts at 1.
     """
     scores = {}
     contents = {}
+    vector_scores = {}
     for ranking in rankings:
         for rank, chunk in enumerate(ranking, 1):
             chunk_id = chunk["chunk_id"]
             scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (k + rank)
+            # A BM25 hit can precede the vector hit for the same chunk.
+            if "vector_score" in chunk:
+                score = chunk["vector_score"]
+                vector_scores[chunk_id] = max(score, vector_scores.get(chunk_id, score))
+                chunk = chunk.get("chunk", chunk)
             contents.setdefault(chunk_id, chunk)
     ordered = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
     return [
-        {"chunk": contents[chunk_id], "rrf_score": score}
+        {"chunk": contents[chunk_id], "rrf_score": score,
+         "vector_score": vector_scores.get(chunk_id, 0.0)}
         for chunk_id, score in ordered[:top_k]
     ]
 

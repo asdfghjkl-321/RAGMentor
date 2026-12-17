@@ -20,6 +20,7 @@ from .embedder import E5Embedder
 from .fusion import VectorIndex, rrf_fuse
 from .reranker import Reranker
 from .rewrite import expand_queries
+from .selector import select_adaptive_candidates
 
 GENERATION_PROMPT = (
     "你是中文百科资料问答助手。仅根据提供的上下文回答，不要使用外部知识。"
@@ -42,6 +43,9 @@ class PipelineConfig:
     overlap: int = 80
     max_tokens: int = 64
     temperature: float = 0.1
+
+    # Adaptive candidate budget: gap threshold for Top1/Top4 selection (0 disables).
+    adaptive_gap_delta: float = 0.0
 
     def signature(self):
         return hashlib.sha256(
@@ -100,18 +104,31 @@ class RagPipeline:
                 ])
             if config.retrieval in ("vector", "hybrid"):
                 vector = self.embedder.embed_query(query)
+                vector_hits = self.vector.search(vector, config.candidates, source_ids)
                 rankings.append([
-                    hit["chunk"] for hit in
-                    self.vector.search(vector, config.candidates, source_ids)
+                    {"chunk_id": hit["chunk"]["chunk_id"],
+                     "vector_score": hit.get("score", 0.0),
+                     "chunk": hit["chunk"],
+                     }
+                    for hit in vector_hits
                 ])
         fused = rrf_fuse(rankings, top_k=config.candidates)
+        vector_scores = [entry.get("vector_score", 0.0) for entry in fused]
         if config.rerank:
             if self.reranker is None:
                 raise RuntimeError("Rerank enabled but no reranker model loaded")
             selected = self.reranker.rerank(question, fused, config.top_k)
+            vector_scores = [entry.get("vector_score", 0.0) for entry in selected]
         else:
             selected = fused[:config.top_k]
-        return {"queries": queries, "selected": selected}
+            vector_scores = [entry.get("vector_score", 0.0) for entry in selected]
+
+        if config.adaptive_gap_delta:
+            _selected, vector_scores, _use_top1, _use_top4, _gap, _delta, _reason = select_adaptive_candidates(
+                selected, vector_scores, config.top_k, config.adaptive_gap_delta
+            )
+            selected = _selected
+        return {"queries": queries, "selected": selected, "vector_scores": vector_scores}
 
     def answer(self, question, source_ids=None):
         started = time.perf_counter()
@@ -131,6 +148,7 @@ class RagPipeline:
             )),
             "retrieved_chunk_ids": [item["chunk"]["chunk_id"] for item in retrieval["selected"]],
             "queries": retrieval["queries"],
+            "vector_scores": retrieval.get("vector_scores", []),
             "latency_seconds": round(time.perf_counter() - started, 3),
         }
 

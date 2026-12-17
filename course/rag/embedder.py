@@ -7,8 +7,6 @@ AnythingLLM native embedder; prefixes 'query: ' / 'passage: ' per model card.
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
-from transformers import AutoTokenizer
 
 QUERY_PREFIX = "query: "
 PASSAGE_PREFIX = "passage: "
@@ -16,6 +14,9 @@ PASSAGE_PREFIX = "passage: "
 
 class E5Embedder:
     def __init__(self, model_dir):
+        import onnxruntime as ort
+        from transformers import AutoTokenizer
+
         model_dir = Path(model_dir)
         self.tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
         self.session = ort.InferenceSession(

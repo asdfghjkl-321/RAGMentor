@@ -1,12 +1,17 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from rag.bm25 import BM25Index, tokenize
 from rag.chunking import chunk_document, chunk_text, parse_knowledge_document
 from rag.fusion import rrf_fuse
+from rag.pipeline import PipelineConfig, RagPipeline
+from rag.selector import compute_gap_delta, select_adaptive_candidates
 
 
 class ChunkingTests(unittest.TestCase):
@@ -91,6 +96,90 @@ class FusionTests(unittest.TestCase):
         chunks = [{"chunk_id": "x"}, {"chunk_id": "y"}]
         fused = rrf_fuse([chunks], top_k=2)
         self.assertEqual([f["chunk"]["chunk_id"] for f in fused], ["x", "y"])
+
+    def test_vector_score_is_passed_through_fusion(self):
+        vector_ranking = [
+            {"chunk_id": "a", "vector_score": 0.8},
+            {"chunk_id": "b", "vector_score": 0.1},
+        ]
+        fused = rrf_fuse([vector_ranking], top_k=2)
+        self.assertEqual([f["vector_score"] for f in fused], [0.8, 0.1])
+
+    def test_hybrid_ranking_preserves_vector_score(self):
+        bm25_ranking = [{"chunk_id": "b"}]
+        vector_ranking = [{"chunk_id": "b", "vector_score": 0.9}, {"chunk_id": "a", "vector_score": 0.05}]
+        fused = rrf_fuse([bm25_ranking, vector_ranking], top_k=2)
+        self.assertEqual([f["vector_score"] for f in fused], [0.9, 0.05])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class AdaptiveSelectionTests(unittest.TestCase):
+    def test_gap_delta_is_top1_minus_top4(self):
+        self.assertEqual(compute_gap_delta({"score": 0.9}, {"score": 0.1}), 0.8)
+        with self.assertRaises(ValueError):
+            compute_gap_delta(None, {"score": 0.1})
+
+    def test_large_gap_selects_top1(self):
+        candidates = [{"chunk_id": "a", "score": 0.9}, {"chunk_id": "b", "score": 0.1}]
+        scores = [0.9, 0.1]
+        selected, selected_scores, use_top1, use_top4, gap, gap_delta, reason = select_adaptive_candidates(
+            candidates, scores, 4, gap_delta=0.2
+        )
+        self.assertEqual([item["chunk_id"] for item in selected], ["a"])
+        self.assertTrue(use_top1)
+        self.assertEqual(gap, 0.8)
+        self.assertEqual(reason, "top1_confident_gap_greater_or_equal")
+
+    def test_small_gap_keeps_top_k_candidates(self):
+        candidates = [{"chunk_id": "a", "score": 0.55}, {"chunk_id": "b", "score": 0.45}]
+        scores = [0.55, 0.45]
+        selected, selected_scores, use_top1, use_top4, gap, gap_delta, reason = select_adaptive_candidates(
+            candidates, scores, 4, gap_delta=0.2
+        )
+        self.assertEqual([item["chunk_id"] for item in selected], ["a", "b"])
+        self.assertEqual(len(selected_scores), 2)
+        self.assertFalse(use_top1)
+        self.assertTrue(use_top4)
+        self.assertEqual(reason, "top4_used_gap_below_threshold")
+
+    def test_disabled_gap_delta_uses_top_k(self):
+        candidates = [{"chunk_id": "a", "score": 0.9}, {"chunk_id": "b", "score": 0.1}]
+        scores = [0.9, 0.1]
+        selected, selected_scores, use_top1, use_top4, gap, gap_delta, reason = select_adaptive_candidates(
+            candidates, scores, 4, gap_delta=0.0
+        )
+        self.assertEqual([item["chunk_id"] for item in selected], ["a", "b"])
+        self.assertEqual(reason, "gap_delta_disabled_or_empty")
+
+
+class PipelineRetrievalScoreTests(unittest.TestCase):
+    def _make_pipeline(self):
+        bm25 = Mock()
+        bm25.search.return_value = []
+        embedder = Mock()
+        embedder.embed_query.return_value = np.array([[0.2, 0.3], [0.1, 0.1], [0.5, 0.5]], dtype=np.float32)
+        vector = Mock()
+        vector.search.return_value = [
+            {"chunk": {"chunk_id": "a", "source_id": "a", "chunk": "a"}, "score": 0.9, "vector_score": 0.9},
+            {"chunk": {"chunk_id": "b", "source_id": "b", "chunk": "b"}, "score": 0.1, "vector_score": 0.1},
+        ]
+        pipeline = RagPipeline.__new__(RagPipeline)
+        pipeline.config = PipelineConfig(retrieval="hybrid", top_k=2)
+        pipeline.bm25 = bm25
+        pipeline.embedder = embedder
+        pipeline.vector = vector
+        pipeline.reranker = None
+        return pipeline
+
+    def test_retrieve_passes_vector_score(self):
+        result = self._make_pipeline().retrieve("测试问题", source_ids={"a", "b"})
+        self.assertEqual(len(result["selected"]), 2)
+        self.assertEqual(len(result["vector_scores"]), 2)
+        self.assertEqual(result["vector_scores"][0], 0.9)
+        self.assertEqual(result["vector_scores"][1], 0.1)
 
 
 if __name__ == "__main__":

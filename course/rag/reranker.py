@@ -3,12 +3,13 @@
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
-from transformers import AutoTokenizer
 
 
 class Reranker:
     def __init__(self, model_dir):
+        import onnxruntime as ort
+        from transformers import AutoTokenizer
+
         model_dir = Path(model_dir)
         self.tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
         self.session = ort.InferenceSession(
@@ -43,6 +44,6 @@ class Reranker:
         scores = self.score(query, texts)
         order = sorted(range(len(candidates)), key=lambda i: (-scores[i], i))
         return [
-            {"chunk": candidates[i]["chunk"], "rerank_score": scores[i]}
+            {**candidates[i], "rerank_score": scores[i]}
             for i in order[:top_k]
         ]
