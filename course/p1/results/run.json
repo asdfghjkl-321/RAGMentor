@@ -1,0 +1,12 @@
+{
+  "test_set": "full",
+  "limit": null,
+  "knowledge": "full",
+  "questions_sha256": "bbd7c5e7ebc5082858f317b535e1ffca25a2bf91de4b81839065b2fee6dc078e",
+  "knowledge_sha256": "0c0320e90f9e5088442fe963c36b52a436192a3e78d07b934a42291a13f7e1ca",
+  "models_sha256": "d7e74230597ecb609feef673c00eb3f724d90b2416d5fa0c1a32847ab14c1758",
+  "model": "qwen2.5-3b",
+  "generation_prompt": "你是中文百科资料问答助手。仅根据提供的上下文回答，不要使用外部知识。只输出简短答案，不复述问题；资料不足时回答：知识库中没有足够资料。\n上下文：\n{context}\n\n问题：{question}",
+  "no_rag_prompt": "你是中文百科问答助手。请直接简短回答，不复述问题；不知道时回答：知识库中没有足够资料。\n问题：{question}",
+  "pipeline_sha256": "44b66c1005426398b6d04da3daf25bd83d1aaeb89ab079b9f0e84154e930b980"
+}

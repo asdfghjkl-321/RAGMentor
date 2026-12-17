@@ -1,0 +1,205 @@
+{
+  "verified_questions_per_config": 3219,
+  "verified_total_records": 12876,
+  "verified_knowledge_chunks": 5824,
+  "metrics": {
+    "no_rag": {
+      "total_questions": 3219,
+      "prediction_records": 3219,
+      "scored_questions": 3219,
+      "missing_predictions": 0,
+      "exact_match_count": 10,
+      "exact_match_percent": 0.31065548306927615,
+      "character_f1_percent": 6.701052129339683,
+      "retrieval_hit_at_k_percent": null,
+      "retrieval_hit_count": null,
+      "mean_context_chunks": 0.0,
+      "mean_latency_seconds": 0.17397825411618517,
+      "sum_question_latency_seconds": 560.0360000000001,
+      "context_chunk_histogram": {
+        "0": 3219
+      }
+    },
+    "hybrid_top1": {
+      "total_questions": 3219,
+      "prediction_records": 3219,
+      "scored_questions": 3219,
+      "missing_predictions": 0,
+      "exact_match_count": 1008,
+      "exact_match_percent": 31.31407269338304,
+      "character_f1_percent": 66.39510686024147,
+      "retrieval_hit_at_k_percent": 96.42746194470332,
+      "retrieval_hit_count": 3104,
+      "mean_context_chunks": 1.0,
+      "mean_latency_seconds": 0.33854178316247285,
+      "sum_question_latency_seconds": 1089.766,
+      "context_chunk_histogram": {
+        "1": 3219
+      }
+    },
+    "hybrid_top4": {
+      "total_questions": 3219,
+      "prediction_records": 3219,
+      "scored_questions": 3219,
+      "missing_predictions": 0,
+      "exact_match_count": 551,
+      "exact_match_percent": 17.117117117117118,
+      "character_f1_percent": 58.3736821513266,
+      "retrieval_hit_at_k_percent": 99.28549238894067,
+      "retrieval_hit_count": 3196,
+      "mean_context_chunks": 4.0,
+      "mean_latency_seconds": 0.6551957129543335,
+      "sum_question_latency_seconds": 2109.075,
+      "context_chunk_histogram": {
+        "4": 3219
+      }
+    },
+    "hybrid_selected": {
+      "total_questions": 3219,
+      "prediction_records": 3219,
+      "scored_questions": 3219,
+      "missing_predictions": 0,
+      "exact_match_count": 743,
+      "exact_match_percent": 23.08170239204722,
+      "character_f1_percent": 61.9172756203822,
+      "retrieval_hit_at_k_percent": 98.47778813296054,
+      "retrieval_hit_count": 3170,
+      "mean_context_chunks": 2.731283007145076,
+      "mean_latency_seconds": 0.4780438024231128,
+      "sum_question_latency_seconds": 1538.823,
+      "context_chunk_histogram": {
+        "1": 615,
+        "2": 782,
+        "3": 675,
+        "4": 1147
+      }
+    }
+  },
+  "paired_differences": {
+    "hybrid_top1_vs_no_rag": {
+      "exact_match_percent_points": 31.003417210313764,
+      "character_f1_percent_points": 59.69405473090178,
+      "wrong_to_right": 999,
+      "right_to_wrong": 1,
+      "same_context": 0,
+      "same_context_em_changed": 0
+    },
+    "hybrid_top4_vs_no_rag": {
+      "exact_match_percent_points": 16.806461634047842,
+      "character_f1_percent_points": 51.67263002198692,
+      "wrong_to_right": 546,
+      "right_to_wrong": 5,
+      "same_context": 0,
+      "same_context_em_changed": 0
+    },
+    "hybrid_selected_vs_no_rag": {
+      "exact_match_percent_points": 22.771046908977944,
+      "character_f1_percent_points": 55.21622349104251,
+      "wrong_to_right": 736,
+      "right_to_wrong": 3,
+      "same_context": 0,
+      "same_context_em_changed": 0
+    },
+    "hybrid_top4_vs_hybrid_top1": {
+      "exact_match_percent_points": -14.196955576265921,
+      "character_f1_percent_points": -8.021424708914871,
+      "wrong_to_right": 81,
+      "right_to_wrong": 538,
+      "same_context": 0,
+      "same_context_em_changed": 0
+    },
+    "hybrid_selected_vs_hybrid_top1": {
+      "exact_match_percent_points": -8.23237030133582,
+      "character_f1_percent_points": -4.47783123985927,
+      "wrong_to_right": 105,
+      "right_to_wrong": 370,
+      "same_context": 615,
+      "same_context_em_changed": 9
+    },
+    "hybrid_selected_vs_hybrid_top4": {
+      "exact_match_percent_points": 5.964585274930101,
+      "character_f1_percent_points": 3.543593469055601,
+      "wrong_to_right": 234,
+      "right_to_wrong": 42,
+      "same_context": 1147,
+      "same_context_em_changed": 12
+    }
+  },
+  "post_hoc_sensitivity_excluding_smoke": {
+    "source": "data/cmrc2018/eval/smoke_test.jsonl",
+    "excluded_question_count": 50,
+    "metrics": {
+      "no_rag": {
+        "total_questions": 3169,
+        "prediction_records": 3169,
+        "scored_questions": 3169,
+        "missing_predictions": 0,
+        "exact_match_count": 10,
+        "exact_match_percent": 0.3155569580309246,
+        "character_f1_percent": 6.683254579426489,
+        "retrieval_hit_at_k_percent": null,
+        "retrieval_hit_count": null,
+        "mean_context_chunks": 0.0,
+        "mean_latency_seconds": 0.17382265698958663,
+        "sum_question_latency_seconds": 550.844,
+        "context_chunk_histogram": {
+          "0": 3169
+        }
+      },
+      "hybrid_top1": {
+        "total_questions": 3169,
+        "prediction_records": 3169,
+        "scored_questions": 3169,
+        "missing_predictions": 0,
+        "exact_match_count": 987,
+        "exact_match_percent": 31.145471757652256,
+        "character_f1_percent": 66.28455117972624,
+        "retrieval_hit_at_k_percent": 96.40265067844746,
+        "retrieval_hit_count": 3055,
+        "mean_context_chunks": 1.0,
+        "mean_latency_seconds": 0.33926096560429153,
+        "sum_question_latency_seconds": 1075.118,
+        "context_chunk_histogram": {
+          "1": 3169
+        }
+      },
+      "hybrid_top4": {
+        "total_questions": 3169,
+        "prediction_records": 3169,
+        "scored_questions": 3169,
+        "missing_predictions": 0,
+        "exact_match_count": 537,
+        "exact_match_percent": 16.94540864626065,
+        "character_f1_percent": 58.33178762491474,
+        "retrieval_hit_at_k_percent": 99.27421899652887,
+        "retrieval_hit_count": 3146,
+        "mean_context_chunks": 4.0,
+        "mean_latency_seconds": 0.6559122751656673,
+        "sum_question_latency_seconds": 2078.586,
+        "context_chunk_histogram": {
+          "4": 3169
+        }
+      },
+      "hybrid_selected": {
+        "total_questions": 3169,
+        "prediction_records": 3169,
+        "scored_questions": 3169,
+        "missing_predictions": 0,
+        "exact_match_count": 725,
+        "exact_match_percent": 22.87787945724203,
+        "character_f1_percent": 61.81380916108194,
+        "retrieval_hit_at_k_percent": 98.48532660145156,
+        "retrieval_hit_count": 3121,
+        "mean_context_chunks": 2.732723256547807,
+        "mean_latency_seconds": 0.47898737772167876,
+        "sum_question_latency_seconds": 1517.911,
+        "context_chunk_histogram": {
+          "1": 604,
+          "2": 771,
+          "3": 662,
+          "4": 1132
+        }
+      }
+    }
+  }
+}

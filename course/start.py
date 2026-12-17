@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--assets-dir", type=Path)
     parser.add_argument("--component", choices=("all", "model", "app", "collector", "server"), default="all")
+    parser.add_argument("--device", default="Vulkan0", help="llama-server device from --list-devices")
     args = parser.parse_args()
     project = Path(__file__).resolve().parent.parent
     assets = (args.assets_dir or project.parent / "RAGAssets").resolve()
@@ -33,7 +34,7 @@ def main():
             raise RuntimeError("Model runtime or verified weights are missing")
         services.append(("model", 8080, executable.parent, [
             str(executable), "-m", str(model), "-c", "4096", "-ngl", "99",
-            "--device", "Vulkan0", "-t", "4", "--parallel", "1",
+            "--device", args.device, "-t", "4", "--parallel", "1",
             "--alias", "qwen2.5-3b", "--host", "127.0.0.1", "--port", "8080",
         ]))
     if args.component in ("all", "app", "server"):

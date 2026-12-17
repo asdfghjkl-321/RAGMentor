@@ -1,0 +1,55 @@
+{
+  "no_rag": {
+    "name": "no_rag",
+    "signature": "no-rag-fixed-prompt",
+    "config": null
+  },
+  "hybrid_top1": {
+    "name": "hybrid_top1",
+    "signature": "0375f3e88116deea",
+    "config": {
+      "retrieval": "hybrid",
+      "rewrite_modes": [],
+      "rerank": false,
+      "top_k": 1,
+      "candidates": 12,
+      "chunk_size": 400,
+      "overlap": 80,
+      "max_tokens": 64,
+      "temperature": 0.1,
+      "context_score_ratio": null
+    }
+  },
+  "hybrid_top4": {
+    "name": "hybrid_top4",
+    "signature": "5cf7e430f4e2f22e",
+    "config": {
+      "retrieval": "hybrid",
+      "rewrite_modes": [],
+      "rerank": false,
+      "top_k": 4,
+      "candidates": 12,
+      "chunk_size": 400,
+      "overlap": 80,
+      "max_tokens": 64,
+      "temperature": 0.1,
+      "context_score_ratio": null
+    }
+  },
+  "hybrid_selected": {
+    "name": "hybrid_selected",
+    "signature": "bd2b99d019abcf67",
+    "config": {
+      "retrieval": "hybrid",
+      "rewrite_modes": [],
+      "rerank": false,
+      "top_k": 4,
+      "candidates": 12,
+      "chunk_size": 400,
+      "overlap": 80,
+      "max_tokens": 64,
+      "temperature": 0.1,
+      "context_score_ratio": 0.72
+    }
+  }
+}

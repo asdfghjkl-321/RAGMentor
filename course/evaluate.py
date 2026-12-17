@@ -35,7 +35,7 @@ def load_records(path):
     return records
 
 
-def evaluate(gold, predictions, top_k):
+def evaluate(gold, predictions, top_k, *, details=None, retrieval_available=None):
     if not gold:
         raise ValueError("The evaluation set is empty")
     unknown = predictions.keys() - gold.keys()
@@ -44,7 +44,8 @@ def evaluate(gold, predictions, top_k):
     exact_matches = 0
     f1_total = 0.0
     retrieval_hits = 0
-    retrieval_available = any("retrieved_source_ids" in row for row in predictions.values())
+    if retrieval_available is None:
+        retrieval_available = any("retrieved_source_ids" in row for row in predictions.values())
     for question_id, target in gold.items():
         references = target["answers"]
         if not references or not all(isinstance(item, str) and item.strip() for item in references):
@@ -53,19 +54,35 @@ def evaluate(gold, predictions, top_k):
         answer = prediction.get("answer", "")
         if not isinstance(answer, str):
             raise ValueError("The predicted answer must be a string")
-        if question_id in predictions:
-            exact_matches += int(any(normalize(answer) == normalize(item) for item in references))
-            f1_total += max(character_f1(answer, item) for item in references)
+        scored = question_id in predictions
+        em = int(any(normalize(answer) == normalize(item) for item in references)) if scored else None
+        f1 = max(character_f1(answer, item) for item in references) if scored else None
+        exact_matches += em or 0
+        f1_total += f1 or 0.0
         sources = prediction.get("retrieved_source_ids", [])
         if not isinstance(sources, list) or not all(isinstance(item, str) for item in sources):
             raise ValueError("retrieved_source_ids must be a list of strings")
-        retrieval_hits += int(bool(set(sources[:top_k]) & set(target["source_ids"])))
+        hit = bool(set(sources[:top_k]) & set(target["source_ids"]))
+        retrieval_hits += int(hit)
+        if details is not None:
+            details.append({
+                "question_id": question_id,
+                "question": target["question"],
+                "reference_answers": references,
+                "reference_source_ids": target["source_ids"],
+                "status": "scored" if scored else "pending",
+                "exact_match": em,
+                "character_f1": f1,
+                "retrieval_hit": hit if scored and retrieval_available else None,
+            })
 
     count = len(gold)
     return {
         "total_questions": count,
         "prediction_records": len(predictions),
         "missing_predictions": count - len(predictions),
+        "scored_questions": len(predictions),
+        "exact_match_count": exact_matches,
         "exact_match_percent": 100.0 * exact_matches / count,
         "character_f1_percent": 100.0 * f1_total / count,
         "retrieval_hit_at_k_percent": 100.0 * retrieval_hits / count if retrieval_available else None,

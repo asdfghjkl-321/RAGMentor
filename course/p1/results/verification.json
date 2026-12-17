@@ -1,0 +1,24 @@
+{
+  "prediction_records": 12876,
+  "model_stopped": true,
+  "score_only": true,
+  "comparison_sha256": "6E02E67CF8F2CCF1F19BC848817E8F4EFD7392DF486D5D767E2B0696B2140DDE",
+  "predictions_sha256": [
+    {
+      "sha256": "04BB495A5BD4B32C1369FC4D44045A79A78E1A0477B4A108F848F85EB39A2707",
+      "config": "hybrid_selected"
+    },
+    {
+      "sha256": "E11E1632891951E2E3B67D3BB35B66A3BAEDFD517E1B9961E46F745A70302652",
+      "config": "hybrid_top1"
+    },
+    {
+      "sha256": "CD8468A04A5081E4ADE682F96CD469E5C2305509673E71BD790F7D0D732121F4",
+      "config": "hybrid_top4"
+    },
+    {
+      "sha256": "E6633C525ED07A248E52DE75C9F6E62814A96A611206DEAB147F9AE2665C5F60",
+      "config": "no_rag"
+    }
+  ]
+}

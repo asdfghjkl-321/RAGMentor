@@ -14,6 +14,8 @@ from pathlib import Path
 import time
 import urllib.request
 
+import numpy as np
+
 from .bm25 import BM25Index
 from .chunking import chunk_document, parse_knowledge_document
 from .embedder import E5Embedder
@@ -28,6 +30,10 @@ GENERATION_PROMPT = (
     "上下文：\n{context}\n\n问题：{question}"
 )
 NO_CONTEXT_ANSWER = "知识库中没有足够资料。"
+NO_RAG_PROMPT = (
+    "你是中文百科问答助手。请直接简短回答，不复述问题；"
+    "不知道时回答：知识库中没有足够资料。\n问题：{question}"
+)
 LLM_URL = "http://127.0.0.1:8080/v1/chat/completions"
 MODEL = "qwen2.5-3b"
 
@@ -43,13 +49,17 @@ class PipelineConfig:
     overlap: int = 80
     max_tokens: int = 64
     temperature: float = 0.1
+    context_score_ratio: float = None
 
     # Adaptive candidate budget: gap threshold for Top1/Top4 selection (0 disables).
     adaptive_gap_delta: float = 0.0
 
     def signature(self):
+        fields = {key: value for key, value in vars(self).items()
+                  if not (key == "context_score_ratio" and value is None)
+                  and not (key == "adaptive_gap_delta" and value == 0.0)}
         return hashlib.sha256(
-            json.dumps(self.__dict__, sort_keys=True).encode()
+            json.dumps(fields, sort_keys=True).encode()
         ).hexdigest()[:16]
 
 
@@ -68,11 +78,12 @@ def _generate(prompt, max_tokens, temperature, timeout=180):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(request, timeout=timeout) as response:
         result = json.loads(response.read().decode("utf-8"))
-    return result["choices"][0]["message"]["content"].strip()
+    return result["choices"][0]["message"]["content"]
 
 
 class RagPipeline:
-    def __init__(self, knowledge_dir, embedder_dir, reranker_dir=None, config=None):
+    def __init__(self, knowledge_dir, embedder_dir, reranker_dir=None, config=None,
+                 embedding_cache=None):
         self.config = config or PipelineConfig()
         documents = [
             parse_knowledge_document(path.read_text(encoding="utf-8"))
@@ -85,12 +96,22 @@ class RagPipeline:
             )
         self.bm25 = BM25Index(self.chunks)
         self.embedder = E5Embedder(embedder_dir)
-        matrix = self.embedder.embed([chunk["text"] for chunk in self.chunks])
+        if embedding_cache and embedding_cache.is_file():
+            matrix = np.load(embedding_cache, allow_pickle=False)
+        else:
+            matrix = self.embedder.embed([chunk["text"] for chunk in self.chunks])
+            if embedding_cache:
+                temporary = embedding_cache.with_suffix(".tmp")
+                with temporary.open("wb") as output:
+                    np.save(output, matrix, allow_pickle=False)
+                temporary.replace(embedding_cache)
         self.vector = VectorIndex(self.chunks, matrix)
         self.reranker = Reranker(reranker_dir) if reranker_dir else None
 
     def retrieve(self, question, source_ids=None):
         config = self.config
+        if config.context_score_ratio is not None and config.adaptive_gap_delta > 0:
+            raise ValueError("Choose either RRF context filtering or adaptive vector gap selection")
         queries = (
             expand_queries(question, config.rewrite_modes)
             if config.rewrite_modes else [question]
@@ -113,21 +134,21 @@ class RagPipeline:
                     for hit in vector_hits
                 ])
         fused = rrf_fuse(rankings, top_k=config.candidates)
-        vector_scores = [entry.get("vector_score", 0.0) for entry in fused]
         if config.rerank:
             if self.reranker is None:
                 raise RuntimeError("Rerank enabled but no reranker model loaded")
             selected = self.reranker.rerank(question, fused, config.top_k)
-            vector_scores = [entry.get("vector_score", 0.0) for entry in selected]
         else:
             selected = fused[:config.top_k]
-            vector_scores = [entry.get("vector_score", 0.0) for entry in selected]
-
-        if config.adaptive_gap_delta:
-            _selected, vector_scores, _use_top1, _use_top4, _gap, _delta, _reason = select_adaptive_candidates(
+        if config.context_score_ratio is not None and selected:
+            # P6 PR #3 baseline: same ranked candidates as Top4; keep a prefix.
+            cutoff = selected[0]["rrf_score"] * config.context_score_ratio
+            selected = [item for item in selected if item["rrf_score"] >= cutoff]
+        vector_scores = [entry.get("vector_score", 0.0) for entry in selected]
+        if config.adaptive_gap_delta > 0:
+            selected, vector_scores, *_ = select_adaptive_candidates(
                 selected, vector_scores, config.top_k, config.adaptive_gap_delta
             )
-            selected = _selected
         return {"queries": queries, "selected": selected, "vector_scores": vector_scores}
 
     def answer(self, question, source_ids=None):
@@ -137,12 +158,13 @@ class RagPipeline:
             "[{}] {}".format(item["chunk"]["source_id"], item["chunk"]["text"])
             for item in retrieval["selected"]
         )
-        prompt = GENERATION_PROMPT.format(
-            context=context or "（无检索结果）", question=question
-        )
+        context = context or "（无检索结果）"
+        prompt = GENERATION_PROMPT.format(context=context, question=question)
         answer = _generate(prompt, self.config.max_tokens, self.config.temperature)
         return {
-            "answer": answer,
+            "answer": answer.strip(),
+            "raw_answer": answer,
+            "context": context,
             "retrieved_source_ids": list(dict.fromkeys(
                 item["chunk"]["source_id"] for item in retrieval["selected"]
             )),
@@ -154,13 +176,13 @@ class RagPipeline:
 
     def answer_without_rag(self, question):
         started = time.perf_counter()
-        prompt = (
-            "你是中文百科问答助手。请直接简短回答，不复述问题；"
-            "不知道时回答：知识库中没有足够资料。\n问题：" + question
-        )
+        prompt = NO_RAG_PROMPT.format(question=question)
         answer = _generate(prompt, self.config.max_tokens, self.config.temperature)
         return {
-            "answer": answer,
+            "answer": answer.strip(),
+            "raw_answer": answer,
+            "context": "",
             "retrieved_source_ids": [],
+            "retrieved_chunk_ids": [],
             "latency_seconds": round(time.perf_counter() - started, 3),
         }

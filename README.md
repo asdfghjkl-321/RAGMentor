@@ -97,6 +97,78 @@ python course\demo\server.py --demo --port 7860
 
 主要发现（50 题冒烟集）：RAG 使字符 F1 从 7.7 → 62+；对 3B 小模型，Top1 上下文（EM 42%）优于 Top4（26%）；重排/重写收益小、延迟翻倍。检索命中率在此集无区分度（知识库含全部证据文档），需全量库验证。
 
+## P1 全量评测（Windows / PowerShell）
+
+本次实跑的对比表、逐题输出和实际上下文的复查方法见 [P1 全量评测结果](course/p1/README.md)。
+
+在项目根目录执行以下命令。需要 Python 3.10、Node.js 18 或更高版本、Git、可用的 Vulkan 驱动和约 3 GB 模型下载空间。命令行评测直接调用本地模型，网页服务、数据库和 Yarn 依赖可以省去。
+
+### 准备资产并启动模型
+
+```powershell
+$assets = Join-Path (Get-Location).Path 'RAGAssets'
+python -m venv "$assets\runtime\venv"
+$evalPython = Join-Path $assets 'runtime\venv\Scripts\python.exe'
+& $evalPython -m pip install -r course\requirements-eval.txt
+
+$cmrcCommit = 'c0eb1b6ba219847457e6af3180da722bbeb656af'
+$cmrcSource = Join-Path $assets 'sources\cmrc2018'
+New-Item -ItemType Directory -Force (Split-Path $cmrcSource) | Out-Null
+git clone https://github.com/ymcui/cmrc2018.git $cmrcSource
+git -C $cmrcSource checkout --detach $cmrcCommit
+& $evalPython -X utf8 course\prepare_cmrc.py --raw-dir $cmrcSource --output-dir "$assets\data\cmrc2018" --source-commit $cmrcCommit
+
+node course\download_models.mjs $assets
+$archive = Join-Path $assets 'llama-b11425-bin-win-vulkan-x64.zip'
+$releaseUrl = 'https://github.com/ggml-org/llama.cpp/releases/download/b11425/llama-b11425-bin-win-vulkan-x64.zip'
+Invoke-WebRequest -Uri $releaseUrl -OutFile $archive
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'a3287ac487ab5d128aefddc507db31c087f2a41c6e03b01f37fbe0bc45e8717d') {
+    throw 'llama.cpp 压缩包的 SHA256 与官方发布值不符'
+}
+Expand-Archive -LiteralPath $archive -DestinationPath "$assets\runtime\llama-server"
+
+& "$assets\runtime\llama-server\llama-server.exe" --list-devices
+# 将 Vulkan0 换成上一步列出的独立显卡编号。
+& $evalPython -X utf8 course\start.py --assets-dir $assets --component model --device Vulkan0
+curl.exe --fail --silent --show-error http://127.0.0.1:8080/health
+```
+
+准备数据后应得到 3219 道题和 3251 篇全量知识库文档。模型启动后，等 `/health` 返回 `{"status":"ok"}` 再跑批。若服务未就绪，可查看 `$assets\runtime\logs\model.log`。
+
+### 用同一批 10 题验证并续跑
+
+四组共享题集和生成模型，三种检索方案均使用全量知识库。第一条命令每组最多跑 3 道尚未完成的题，第二条在同一运行目录补齐到每组 10 条。之后可重新执行第二条命令，已完成的题不会再次请求模型。
+
+```powershell
+$pilot = @('--assets-dir', $assets, '--run-name', 'p1-smoke10', '--knowledge', 'full', '--test-set', 'smoke', '--limit', '10')
+$groups = @('no_rag', 'hybrid_top1', 'hybrid_top4', 'hybrid_selected')
+& $evalPython -X utf8 course\run_experiments.py @pilot --batch-size 3 --configs @groups
+& $evalPython -X utf8 course\run_experiments.py @pilot --configs @groups
+```
+
+上下文精选组沿用团队公开演示中的规则。从和固定 Top4 相同的混合检索候选里取前四段，保留 RRF 分数至少达到首段 72% 的段落。P3 的最终选段口径及用于定规则的题号需由小组确认。[规则来源](https://github.com/s1mple-less/RAGMentor/blob/19392d08705787af5115330f54e5f41292b67388/course/demo/qa_engine.py#L135)
+
+如需验证离线重评分，先关闭刚启动的模型服务，再用保存的回答和参考答案重算。
+
+```powershell
+& $evalPython -X utf8 course\run_experiments.py @pilot --score-only --configs @groups
+```
+
+### 跑全量并复查结果
+
+四组小批全部通过后，使用新的运行名处理 3219 题。保留相同的运行名、题集、模型和选段规则可继续补齐未完成题目。
+
+```powershell
+$full = @('--assets-dir', $assets, '--run-name', 'p1-full3219', '--knowledge', 'full', '--test-set', 'full')
+& $evalPython -X utf8 course\run_experiments.py @full --configs @groups
+```
+
+若上一阶段关闭了模型，请先按前文重新启动并检查健康状态。首次运行需要给全库切块计算向量，续跑会复用同一运行目录中的向量文件。批次上限可用 `--batch-size` 指定。若发生超时，按日志中的方案和题号定位后重新执行同一命令。
+
+产物位于 `$assets\experiments\<运行名>`。各组的 `predictions.jsonl` 保存题号、原始回答、实际输入上下文及有序段落 ID，`scores.jsonl` 保存参考答案和逐题得分。按题号关联两个文件即可复查。`comparison.csv` 和 `summary.json` 汇总应评数、成功生成数、成功评分数、EM 正确数和字符 F1。EM 和 F1 按项目自建规则计算，应评数是分母。全量四组应有 12,876 条唯一的“题号 × 方案”记录。
+
+若组内能提供定规则用过的题号，将它们按每行一个题号保存到文本文件，再执行 `& $evalPython -X utf8 course\run_experiments.py @full --configs @groups --score-only --exclude-ids <题号文件>`。结果写入 `comparison_holdout.csv` 和 `holdout.json`，全量对比表仍涵盖全部题目。
+
 ## 数据与模型（许可与来源）
 
 | 资产 | 来源 | 许可 | 用途 |
