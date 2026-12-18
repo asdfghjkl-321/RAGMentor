@@ -1,0 +1,90 @@
+{
+  "calibration": {
+    "hybrid_top1": {
+      "total_questions": 50,
+      "prediction_records": 50,
+      "missing_predictions": 0,
+      "scored_questions": 50,
+      "exact_match_count": 21,
+      "exact_match_percent": 42.0,
+      "character_f1_percent": 73.40212589129655,
+      "retrieval_hit_at_k_percent": 98.0,
+      "top_k": 1,
+      "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+      "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved",
+      "mean_chunks": 1
+    },
+    "hybrid_top4": {
+      "total_questions": 50,
+      "prediction_records": 50,
+      "missing_predictions": 0,
+      "scored_questions": 50,
+      "exact_match_count": 14,
+      "exact_match_percent": 28.0,
+      "character_f1_percent": 61.02895723531023,
+      "retrieval_hit_at_k_percent": 100.0,
+      "top_k": 4,
+      "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+      "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved",
+      "mean_chunks": 4
+    },
+    "hybrid_adaptive": {
+      "total_questions": 50,
+      "prediction_records": 50,
+      "missing_predictions": 0,
+      "scored_questions": 50,
+      "exact_match_count": 23,
+      "exact_match_percent": 46.0,
+      "character_f1_percent": 71.52887093941021,
+      "retrieval_hit_at_k_percent": 100.0,
+      "top_k": 4,
+      "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+      "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved",
+      "mean_chunks": 2.08
+    }
+  },
+  "holdout": {
+    "hybrid_top1": {
+      "total_questions": 3169,
+      "prediction_records": 3169,
+      "missing_predictions": 0,
+      "scored_questions": 3169,
+      "exact_match_count": 987,
+      "exact_match_percent": 31.145471757652256,
+      "character_f1_percent": 66.2845511797264,
+      "retrieval_hit_at_k_percent": 96.40265067844746,
+      "top_k": 1,
+      "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+      "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved",
+      "mean_chunks": 1
+    },
+    "hybrid_top4": {
+      "total_questions": 3169,
+      "prediction_records": 3169,
+      "missing_predictions": 0,
+      "scored_questions": 3169,
+      "exact_match_count": 537,
+      "exact_match_percent": 16.94540864626065,
+      "character_f1_percent": 58.33178762491477,
+      "retrieval_hit_at_k_percent": 99.27421899652887,
+      "top_k": 4,
+      "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+      "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved",
+      "mean_chunks": 4
+    },
+    "hybrid_adaptive": {
+      "total_questions": 3169,
+      "prediction_records": 3169,
+      "missing_predictions": 0,
+      "scored_questions": 3169,
+      "exact_match_count": 799,
+      "exact_match_percent": 25.213000946670874,
+      "character_f1_percent": 63.32730793260155,
+      "retrieval_hit_at_k_percent": 98.86399495108867,
+      "top_k": 4,
+      "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+      "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved",
+      "mean_chunks": 2.368886083938151
+    }
+  }
+}

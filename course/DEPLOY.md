@@ -1,6 +1,20 @@
 # RAGMentor 演示站与实验看板部署说明（P6）
 
-本文档说明如何启动、接入真实模型与实验结果，并将 `course/demo/` 轻量只读演示站公开部署给老师直接访问。
+## 本机交付方式
+
+Windows 可双击 `course/demo/start-local.cmd` 启动。看到地址后打开 http://127.0.0.1:7860 。结束时双击 `course/demo/stop-local.cmd`。两个脚本只操作本机项目服务。
+
+从仓库根目录运行。预览命令为 `python course/demo/local.py`，无第三方依赖。实时模式按根目录 README 准备 E5、量化 Qwen、Windows Vulkan 版 llama-server 和数据包后运行以下命令。
+
+```powershell
+$py = '../RAGAssets/runtime/venv/Scripts/python.exe'
+& $py -X utf8 course/step3_gap_analysis.py --scores course/p3/results/similarities.jsonl --dashboard
+& $py -X utf8 course/demo/local.py --live
+```
+
+访问 http://127.0.0.1:7860 ，按 Ctrl+C 停止，也可在仓库根目录运行 `python course/demo/local.py --stop` 结束同一端口的本机服务。实时脚本会启动专用模型进程，默认 18080 端口，退出时只结束它启动的模型。模型和演示均监听 127.0.0.1。首页问答状态和 /api/health 的 engine.mode 应显示实时模式。若模型未就绪，脚本会明确报错。首次建立向量索引需要几分钟，后续按模型与段落指纹读取缓存。
+
+看板自动加载仓库内 P1 归档，P3 批次通过上述 --dashboard 命令生成。点击跑批进度可刷新外置目录中各配置已写完的题数。下文的公网方案仅作为备选说明，当前交付未启用。
 
 ---
 

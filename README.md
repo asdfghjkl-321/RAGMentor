@@ -4,6 +4,23 @@
 
 > 上游平台文档见 [README.upstream.md](README.upstream.md)。本仓库的课程代码全部在 [`course/`](course/) 目录。
 
+## 课程验收入口
+
+在仓库根目录运行。默认资产目录为同级的 `../RAGAssets`。本机演示不会自动创建公网隧道。
+
+```powershell
+python course/demo/local.py
+# 已准备模型、评测依赖和 llama-server 时，用以下命令代替上一行
+../RAGAssets/runtime/venv/Scripts/python.exe -X utf8 course/demo/local.py --live
+```
+
+访问 http://127.0.0.1:7860 。[只读演示脚本说明](course/DEPLOY.md)包括实时模式要求和停止方式。
+
+- [P1 全量结果](course/p1/README.md)已接入看板。无需预先拆分 results.jsonl，安装评测包后可按题号查看问题和参考答案。
+- [P3 分差策略](course/p3/README.md)在 50 题上选定阈值 0.04，在其余 3,169 题上回放，EM 为 25.21%。与 P1 的 72% 融合分筛选分开报告。
+- [P4 同题对照](course/lora/README.md)默认读取未参与微调的 50 题与 P1 实际段落，4-bit NF4 同基座贪心对照下 EM 由 42.00% 升至 76.00%（字符 F1 74.53% → 91.21%，19 改善 / 2 退化；详细分析见 [`paired_comparison.md`](course/lora/results/paired_comparison.md)），并保留训练集历史观察（14% → 38%）。
+- [报告源文件](course/report/chapters/)按序合并。Windows 下运行 `python course/report/build_report.py` 用本机 Edge 输出 PDF。
+
 ## 架构
 
 ```
@@ -53,7 +70,8 @@ git -C ..\RAGAssets\sources\cmrc2018 checkout --detach c0eb1b6ba219847457e6af318
 python course\prepare_cmrc.py --raw-dir ..\RAGAssets\sources\cmrc2018\data --output-dir ..\RAGAssets\data\cmrc2018 --source-commit c0eb1b6ba219847457e6af3180da722bbeb656af
 
 # 4. 生成数据库与前端
-$env:DATABASE_URL="file:D:/Litter/Ai/RAGAssets/runtime/storage/anythingllm.db"
+$db = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path '../RAGAssets/runtime/storage/anythingllm.db'))
+$env:DATABASE_URL = 'file:' + $db.Replace('\','/')
 node server\node_modules\prisma\build\index.js generate --schema server\prisma\schema.prisma
 node server\node_modules\prisma\build\index.js migrate deploy --schema server\prisma\schema.prisma
 cd frontend; $env:VITE_API_BASE="/api"; yarn build; cd ..
@@ -71,7 +89,7 @@ python course\start.py
 
 ```powershell
 python -m venv ..\RAGAssets\runtime\venv
-..\RAGAssets\runtime\venv\Scripts\python.exe -m pip install onnxruntime transformers jieba numpy
+..\RAGAssets\runtime\venv\Scripts\python.exe -m pip install -r course/requirements-eval.txt
 cd course
 ..\..\RAGAssets\runtime\venv\Scripts\python.exe -X utf8 run_experiments.py
 ```
@@ -106,7 +124,7 @@ python course\demo\server.py --demo --port 7860
 ### 准备资产并启动模型
 
 ```powershell
-$assets = Join-Path (Get-Location).Path 'RAGAssets'
+$assets = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path '../RAGAssets'))
 python -m venv "$assets\runtime\venv"
 $evalPython = Join-Path $assets 'runtime\venv\Scripts\python.exe'
 & $evalPython -m pip install -r course\requirements-eval.txt
@@ -146,7 +164,7 @@ $groups = @('no_rag', 'hybrid_top1', 'hybrid_top4', 'hybrid_selected')
 & $evalPython -X utf8 course\run_experiments.py @pilot --configs @groups
 ```
 
-上下文精选组沿用团队公开演示中的规则。从和固定 Top4 相同的混合检索候选里取前四段，保留 RRF 分数至少达到首段 72% 的段落。P3 的最终选段口径及用于定规则的题号需由小组确认。[规则来源](https://github.com/s1mple-less/RAGMentor/blob/19392d08705787af5115330f54e5f41292b67388/course/demo/qa_engine.py#L135)
+上下文精选组沿用团队公开演示中的规则。从和固定 Top4 相同的混合检索候选里取前四段，保留 RRF 分数至少达到首段 72% 的段落。P3 使用另一条分差策略，校准题号和阈值记录在 course/p3/results/policy.json。[规则来源](https://github.com/s1mple-less/RAGMentor/blob/19392d08705787af5115330f54e5f41292b67388/course/demo/qa_engine.py#L135)
 
 如需验证离线重评分，先关闭刚启动的模型服务，再用保存的回答和参考答案重算。
 
@@ -167,7 +185,7 @@ $full = @('--assets-dir', $assets, '--run-name', 'p1-full3219', '--knowledge', '
 
 产物位于 `$assets\experiments\<运行名>`。各组的 `predictions.jsonl` 保存题号、原始回答、实际输入上下文及有序段落 ID，`scores.jsonl` 保存参考答案和逐题得分。按题号关联两个文件即可复查。`comparison.csv` 和 `summary.json` 汇总应评数、成功生成数、成功评分数、EM 正确数和字符 F1。EM 和 F1 按项目自建规则计算，应评数是分母。全量四组应有 12,876 条唯一的“题号 × 方案”记录。
 
-若组内能提供定规则用过的题号，将它们按每行一个题号保存到文本文件，再执行 `& $evalPython -X utf8 course\run_experiments.py @full --configs @groups --score-only --exclude-ids <题号文件>`。结果写入 `comparison_holdout.csv` 和 `holdout.json`，全量对比表仍涵盖全部题目。
+将 course/p1/results/holdout.json 中的 excluded_question_ids 按每行一个题号保存到文本文件，再执行 `& $evalPython -X utf8 course\run_experiments.py @full --configs @groups --score-only --exclude-ids <题号文件>`。结果写入 `comparison_holdout.csv` 和 `holdout.json`，全量对比表仍涵盖全部题目。
 
 ## 数据与模型（许可与来源）
 

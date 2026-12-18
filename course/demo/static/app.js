@@ -404,6 +404,20 @@
   }
 
   // ==================== EXPERIMENT DASHBOARD ====================
+  async function refreshProgress() {
+    const region = $("job-progress");
+    try {
+      const res = await fetch("/api/progress");
+      if (!res.ok) throw new Error();
+      const { jobs } = await res.json();
+      region.innerHTML = jobs.length ? jobs.map((j) =>
+        `<p>${escapeHtml(j.run)} · ${escapeHtml(j.config)} <progress max="${Number(j.total)}" value="${Number(j.done)}"></progress> ${Number(j.done)} / ${Number(j.total)}</p>`
+      ).join("") : "<p>没有检测到外置跑批目录。已归档的实验请查看下方表格。</p>";
+    } catch {
+      region.textContent = "读取进度失败，请稍后刷新。";
+    }
+  }
+
   async function loadExperiments() {
     try {
       const res = await fetch("/api/experiments");
@@ -603,9 +617,9 @@
         return `
           <g>
             <circle cx="${x}" cy="${y}" r="${isBest ? 7 : 5.5}" fill="${color}" stroke="#fff" stroke-width="2">
-              <title>${escapeHtml(p.label)}: F1 ${p.character_f1_percent.toFixed(1)}%, 平均延迟 ${p.avg_latency_seconds}s</title>
+              <title>${escapeHtml(p.label)}: F1 ${p.character_f1_percent.toFixed(1)}%, 平均延迟 ${p.avg_latency_seconds.toFixed(3)}s</title>
             </circle>
-            <text x="${x + dx}" y="${y + 4}" text-anchor="${anchor}" font-size="10.5" font-weight="${isBest ? 700 : 500}" fill="#1e293b">${escapeHtml(p.name)}</text>
+            <text x="${x + dx}" y="${y + (isBest ? -10 : p.name === "hybrid_top4" ? 29 : 15)}" text-anchor="${anchor}" font-size="10.5" font-weight="${isBest ? 700 : 500}" fill="#1e293b">${escapeHtml(p.name)}</text>
           </g>
         `;
       })
@@ -690,7 +704,9 @@
     loadCases();
   }
 
+  let caseRequest = 0;
   async function loadCases() {
+    const request = ++caseRequest;
     if (!state.currentRun || !state.caseConfig) return;
     const params = new URLSearchParams({
       config: state.caseConfig,
@@ -706,6 +722,7 @@
     try {
       const res = await fetch(url);
       const data = await res.json();
+      if (request !== caseRequest) return;
       if (!res.ok) throw new Error(data.error || "加载失败");
 
       const st = data.stats || {};
@@ -764,7 +781,7 @@
                   </div>
                   <div class="case-box">
                     <div class="case-box-label">标准参考答案</div>
-                    <div>${escapeHtml((item.references || []).join(" / ") || "—")}</div>
+                    <div>${escapeHtml([...new Set(item.references || [])].join(" / ") || "—")}</div>
                   </div>
                 </div>
                 <div class="case-sources">
@@ -851,6 +868,10 @@
       showToast("已导出 CSV 指标表");
     });
 
+    $("batch-monitor").addEventListener("toggle", () => {
+      if ($("batch-monitor").open) refreshProgress();
+    });
+    $("refresh-progress").addEventListener("click", refreshProgress);
     $("case-config-select").addEventListener("change", (e) => {
       state.caseConfig = e.target.value;
       state.casePage = 1;

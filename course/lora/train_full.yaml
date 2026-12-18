@@ -1,12 +1,12 @@
 ### P4 阶段2：全量训练配置（9086条 / 1 epoch）
 ### 用法：llamafactory-cli train course/lora/train_full.yaml
-### 前置：train_sft.jsonl 放到 course/lora/ 下
+### 前置：先运行 python course/lora/prepare_training.py
 
 ### 关键：必须显式开启训练（新版不会自动推断）
 do_train: true
 
 ### 模型：必须是 HF 原始权重，不能用 GGUF
-model_name_or_path: E:/下载/RAGMentor-main/RAGAssets/models/Qwen2.5-3B-Instruct
+model_name_or_path: ../RAGAssets/models/Qwen2.5-3B-Instruct
 
 ### 4bit QLoRA 量化
 quantization_method: bnb
@@ -24,7 +24,7 @@ lora_target: q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj
 ### 数据与模板
 template: qwen
 dataset: ragmentor_sft
-dataset_dir: course/lora
+dataset_dir: ../RAGAssets/data/lora
 cutoff_len: 512
 
 ### 训练超参
@@ -43,4 +43,4 @@ seed: 42
 logging_steps: 5
 save_steps: 100
 report_to: tensorboard
-output_dir: E:/下载/RAGMentor-main/RAGAssets/runtime/saves/ragmentor-qlora-full
+output_dir: ../RAGAssets/runtime/saves/ragmentor-qlora-full

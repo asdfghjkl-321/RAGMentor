@@ -10,34 +10,61 @@ locally installed Edge in headless mode, so no extra Python packages are needed.
 import argparse
 import html
 import re
-import shutil
+import tempfile
+import time
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 PRINT_CSS = """
-@page { size: A4; margin: 18mm 16mm 16mm 16mm; }
-body { font-family: "Microsoft YaHei", "SimSun", sans-serif; font-size: 10.5pt;
-       line-height: 1.55; color: #1a1a1a; max-width: 180mm; margin: 0 auto; }
-h1 { font-size: 17pt; margin: 16pt 0 8pt; }
-h2 { font-size: 13pt; margin: 14pt 0 6pt; }
-h3 { font-size: 11.5pt; margin: 10pt 0 4pt; }
-.pagebreak { page-break-after: always; }
-p { margin: 0 0 6pt; text-align: justify; }
-ul, ol { margin: 0 0 6pt; padding-left: 18pt; }
-li { margin-bottom: 2pt; }
-table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9pt; }
-th, td { border: 0.5pt solid #999; padding: 3pt 5pt; text-align: left; vertical-align: top; }
-th { background: #f0f0f0; }
-code { font-family: Consolas, "Courier New", monospace; font-size: 9pt;
-       background: #f4f4f4; padding: 0 2pt; }
-pre { background: #f4f4f4; padding: 6pt; overflow-x: auto; font-size: 9pt; }
-pre code { background: none; padding: 0; }
-blockquote { margin: 0 0 6pt; padding-left: 8pt; border-left: 2pt solid #bbb; color: #444; }
-img { max-width: 100%; display: block; margin: 6pt auto; }
-hr { border: none; border-top: 0.5pt solid #ccc; margin: 10pt 0; }
-.meta { color: #666; font-size: 9pt; }
+@page {
+  size:A4; margin:19mm 17mm 17mm;
+  @top-left {content:"RAGMENTOR    /    中文百科问答"; font:8pt "Microsoft YaHei"; color:#166960}
+  @bottom-right {content:counter(page) "    /    " counter(pages); font:9pt Arial; color:#395367}
+}
+body {font:10.5pt/1.68 "Microsoft YaHei",sans-serif; color:#21364b; margin:0; print-color-adjust:exact}
+section+section,.pagebreak {break-before:page}
+h1 {font-size:21pt; margin:0 0 14pt; line-height:1.4; border-top:2.2pt solid #1b8178; padding-top:10pt}
+h2 {font-size:13pt; color:#126a64; margin:14pt 0 5pt}
+h3 {font-size:11pt; margin:9pt 0 4pt}
+h1,h2,h3 {break-after:avoid}
+p {margin:0 0 7pt; text-align:justify; overflow-wrap:anywhere}
+li {margin-bottom:3pt}
+ul,ol {padding-left:17pt; margin:5pt 0 8pt}
+table {border-collapse:collapse; width:100%; margin:8pt 0 10pt; font-size:9.3pt; break-inside:avoid}
+th,td {padding:4pt 5pt; text-align:left; border-bottom:.6pt solid #c7d9dc; vertical-align:top}
+th {background:#163c50; color:white}
+tbody tr:nth-child(even) {background:#eef6f5}
+code {font:9pt Consolas,monospace; overflow-wrap:anywhere; color:#134f59}
+pre,blockquote {background:#eef6f5; border-left:3pt solid #31a391; padding:9pt; margin:8pt 0; white-space:pre-wrap}
+pre {font-size:9pt; line-height:1.45}
+img {display:block; max-width:100%; max-height:72mm; margin:8pt auto}
+a {color:#126a64; text-decoration:none}
+section:first-child h1 {font-size:23pt; padding-top:32pt; margin-bottom:12pt; line-height:1.5}
+section:first-child h2 {margin-top:22pt}
+.data {font-size:9.2pt; line-height:1.5}
+.data table {font-size:8.7pt}
+.data td,.data th {padding:2pt 4pt}
+.data img {max-height:46mm}
+.compact {font-size:9.8pt; line-height:1.55}
+.compact td,.compact th {padding:3pt 4pt}
 """
+
+def replay_text(report_dir):
+    root = report_dir.parent / "p3/results"
+    if not (root / "summary.json").is_file():
+        return "本次构建未加载回放结果。"
+    policy = json.loads((root / "policy.json").read_text("utf-8"))
+    results = json.loads((root / "summary.json").read_text("utf-8"))["holdout"]
+    lines = [f"锁定阈值为 {policy['chosen_gap_delta']}。下表仅统计未参与校准的 3,169 道题。",
+             "", "| 方案 | 答对题数 | EM | 字符 F1 | 平均段数 |", "|---|---:|---:|---:|---:|"]
+    for name, label in [("hybrid_top1", "固定首段"), ("hybrid_top4", "固定四段"), ("hybrid_adaptive", "分差选段")]:
+        r = results[name]
+        lines.append(f"| {label} | {r['exact_match_count']} | {r['exact_match_percent']:.2f}% | "
+                     f"{r['character_f1_percent']:.2f}% | {r['mean_chunks']:.2f} |")
+    return "\n".join(lines)
+
 
 INLINE_CODE = re.compile(r"`([^`]+)`")
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
@@ -164,13 +191,20 @@ def main():
     output_html = (args.output or report_dir / "report.html").resolve()
 
     body = []
+    combined = []
     for chapter in chapters:
         markdown = chapter.read_text(encoding="utf-8")
-        body.append(convert(resolve_images(markdown, chapter.parent)))
+        markdown = markdown.replace("<!-- replay-results -->", replay_text(report_dir))
+        combined.append(re.sub(r"\]\(\.\./([^)]*)\)", r"](\1)", markdown).strip())
+        style = {"03": "data", "05": "compact", "07": "compact", "08": "compact"}.get(chapter.name[:2], "")
+        markdown = re.sub(r"(?<!!)\[([^]]+)\]\((\.\./[^)]+)\)",
+                          lambda m: m.group(1), markdown)
+        body.append(f'<section class="{style}">' + convert(resolve_images(markdown, chapter.parent)) + "</section>")
     document = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"/>" \
                "<title>课程报告</title><style>{}</style></head><body>{}</body></html>".format(
                    PRINT_CSS, "\n".join(body))
     output_html.write_text(document, encoding="utf-8")
+    output_html.with_suffix(".md").write_text("\n\n".join(combined) + "\n", encoding="utf-8")
     print("HTML:", output_html)
 
     if args.no_pdf:
@@ -182,17 +216,29 @@ def main():
         print("Edge not found; PDF step skipped", file=sys.stderr)
         return
     pdf_path = output_html.with_suffix(".pdf")
-    if pdf_path.exists():
-        pdf_path.unlink()
-    profile = report_dir / ".edge-profile"
-    result = subprocess.run(
-        [str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-         "--user-data-dir=" + str(profile),
-         "--print-to-pdf=" + str(pdf_path), output_html.as_uri()],
-        capture_output=True, text=True, timeout=180)
-    if not pdf_path.is_file():
-        raise RuntimeError("PDF not produced: " + (result.stderr or result.stdout))
-    shutil.rmtree(profile, ignore_errors=True)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        staged = Path(tmp) / "report.pdf"
+        process = subprocess.Popen(
+            [str(edge), "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+             "--user-data-dir=" + str(Path(tmp) / "profile"),
+             "--print-to-pdf=" + str(staged), output_html.as_uri()],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(240):
+                if staged.exists() and staged.read_bytes().rstrip().endswith(b"%%EOF"):
+                    break
+                time.sleep(.25)
+            else:
+                raise RuntimeError("Edge did not produce a complete PDF")
+            pdf_path.write_bytes(staged.read_bytes())
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    # Some Edge profiles keep a helper alive after printing.
+                    pass
     print("PDF:", pdf_path, pdf_path.stat().st_size, "bytes")
 
 

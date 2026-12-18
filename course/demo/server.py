@@ -96,6 +96,17 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def _drain_request_body(self):
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
+            return
+        try:
+            length = int(raw_len)
+        except ValueError:
+            return
+        if 0 < length <= MAX_BODY_BYTES:
+            self.rfile.read(length)
+
     def _read_json_body(self):
         raw_len = self.headers.get("Content-Length")
         if raw_len is None:
@@ -128,6 +139,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         ip = _client_ip(self, self.app.trust_proxy)
         allowed, meta = self.app.rate_limiter.allow(ip)
         if not allowed:
+            self._drain_request_body()
             self._send_json(
                 HTTPStatus.TOO_MANY_REQUESTS,
                 {
@@ -206,6 +218,9 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/progress":
+            self._send_json(HTTPStatus.OK, {"jobs": self.app.experiment_repo.progress()})
+            return
         if path == "/api/experiments":
             runs = self.app.experiment_repo.list_runs()
             self._send_json(HTTPStatus.OK, {"runs": runs})
@@ -251,6 +266,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path not in ("/api/ask", "/api/ask/stream", "/api/compare"):
+            self._drain_request_body()
             self._send_json(
                 HTTPStatus.METHOD_NOT_ALLOWED,
                 {"error": "只读演示模式：仅允许问答查询接口。"},
@@ -367,6 +383,7 @@ def create_server(
         search_dirs.append(Path(experiments_dir).resolve())
     search_dirs.append(assets / "experiments")
     search_dirs.append(DEMO_DIR / "results")
+    search_dirs.append(COURSE_DIR / "p1")
 
     gold_files = []
     if gold_file:

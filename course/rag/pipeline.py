@@ -83,7 +83,7 @@ def _generate(prompt, max_tokens, temperature, timeout=180):
 
 class RagPipeline:
     def __init__(self, knowledge_dir, embedder_dir, reranker_dir=None, config=None,
-                 embedding_cache=None):
+                 embedding_cache=None, index_dir=None):
         self.config = config or PipelineConfig()
         documents = [
             parse_knowledge_document(path.read_text(encoding="utf-8"))
@@ -96,7 +96,9 @@ class RagPipeline:
             )
         self.bm25 = BM25Index(self.chunks)
         self.embedder = E5Embedder(embedder_dir)
-        if embedding_cache and embedding_cache.is_file():
+        if index_dir:
+            matrix = self.embedder.index([chunk["text"] for chunk in self.chunks], index_dir)
+        elif embedding_cache and embedding_cache.is_file():
             matrix = np.load(embedding_cache, allow_pickle=False)
         else:
             matrix = self.embedder.embed([chunk["text"] for chunk in self.chunks])
@@ -108,8 +110,8 @@ class RagPipeline:
         self.vector = VectorIndex(self.chunks, matrix)
         self.reranker = Reranker(reranker_dir) if reranker_dir else None
 
-    def retrieve(self, question, source_ids=None):
-        config = self.config
+    def retrieve(self, question, source_ids=None, config=None):
+        config = config or self.config
         if config.context_score_ratio is not None and config.adaptive_gap_delta > 0:
             raise ValueError("Choose either RRF context filtering or adaptive vector gap selection")
         queries = (
@@ -144,6 +146,14 @@ class RagPipeline:
             # P6 PR #3 baseline: same ranked candidates as Top4; keep a prefix.
             cutoff = selected[0]["rrf_score"] * config.context_score_ratio
             selected = [item for item in selected if item["rrf_score"] >= cutoff]
+        # A BM25-only candidate has no top-12 vector score. Compute its
+        # actual cosine instead of treating a missing score as zero.
+        if config.adaptive_gap_delta > 0:
+            if config.retrieval != "hybrid" or config.rewrite_modes or config.rerank or config.top_k != 4:
+                raise ValueError("Calibrated E5 gap requires plain hybrid Top4")
+            for item in selected:
+                idx = self.vector.positions[item["chunk"]["chunk_id"]]
+                item["vector_score"] = float(self.vector.matrix[idx] @ vector)
         vector_scores = [entry.get("vector_score", 0.0) for entry in selected]
         if config.adaptive_gap_delta > 0:
             selected, vector_scores, *_ = select_adaptive_candidates(

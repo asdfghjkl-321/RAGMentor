@@ -28,7 +28,7 @@
 
       <div class="header-meta">
         <span id="mode-badge" class="pill pill-muted">加载状态中...</span>
-        <span class="pill pill-outline" title="只读公开演示模式，已开启限流保护">只读 · 限流保护</span>
+        <span class="pill pill-outline" title="只读演示模式，已开启限流保护">只读 · 限流保护</span>
       </div>
     </div>
   </header>
@@ -36,7 +36,7 @@
   <main class="container">
     <div id="preview-banner" class="banner banner-amber hidden">
       <div>
-        <strong>当前为演示预览模式</strong>：未检测到本地 <code>RAGAssets</code> 向量模型或 <code>llama-server</code>，问答页使用内置百科样例进行检索演示，实验看板展示基线样例。连接本地模型并放入 P1 实验目录后将自动切换为实时推理与真实数据。
+        <strong>问答预览</strong>　当前使用内置百科样例。看板单独标明真实实验和示例数据。
       </div>
     </div>
 
@@ -164,6 +164,11 @@
         <div id="run-desc" class="run-desc"></div>
       </div>
 
+      <details class="card" id="batch-monitor">
+        <summary class="card-title">跑批进度</summary>
+        <div id="job-progress" aria-live="polite"></div>
+        <button id="refresh-progress" class="btn btn-secondary" type="button">刷新进度</button>
+      </details>
       <!-- KPI Summary Cards -->
       <div id="kpi-grid" class="kpi-grid"></div>
 

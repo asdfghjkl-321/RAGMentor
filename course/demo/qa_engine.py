@@ -33,7 +33,13 @@ STRATEGIES = [
         "id": "adaptive_context",
         "label": "上下文精选（自适应）",
         "short_label": "上下文精选",
-        "description": "按相关性得分差动态决定送 1~4 段材料（预留对接 P3 规则参数）。",
+        "description": "实时模式保留 RRF 得分达到首段 72% 的片段，最多 4 段。",
+    },
+    {
+        "id": "hybrid_adaptive",
+        "label": "P3 分差选段",
+        "short_label": "P3 分差",
+        "description": "实时模式按 E5 第一与第四段的相似度差选择 1 段或 4 段。预览仅展示示例。",
     },
     {
         "id": "hybrid_top4",
@@ -175,10 +181,13 @@ class LiveRagEngine:
         model="qwen2.5-3b",
         max_tokens=96,
         temperature=0.1,
+        index_dir=None,
     ):
         from rag.pipeline import PipelineConfig, RagPipeline
 
         self.llm_url = llm_url
+        policy = COURSE_DIR / "p3/results/policy.json"
+        self.delta = json.loads(policy.read_text("utf-8"))["chosen_gap_delta"]
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
@@ -186,6 +195,7 @@ class LiveRagEngine:
         self.reranker_dir = Path(reranker_dir) if reranker_dir and Path(reranker_dir).is_dir() else None
         self.pipeline = RagPipeline(
             knowledge_dir=self.knowledge_dir,
+            index_dir=index_dir,
             embedder_dir=Path(embedder_dir),
             reranker_dir=self.reranker_dir,
             config=PipelineConfig(retrieval="hybrid", top_k=4, candidates=12),
@@ -230,10 +240,9 @@ class LiveRagEngine:
     def _retrieve_for_strategy(self, question, strategy):
         if strategy == "no_rag":
             return {"queries": [question], "selected": []}
-        self.pipeline.config.retrieval = "hybrid"
-        self.pipeline.config.rerank = False
-        self.pipeline.config.top_k = 4
-        retrieval = self.pipeline.retrieve(question)
+        from rag.pipeline import PipelineConfig
+        retrieval = self.pipeline.retrieve(question, config=PipelineConfig(
+            adaptive_gap_delta=self.delta if strategy == "hybrid_adaptive" else 0.0))
         candidates = retrieval["selected"]
         if strategy == "hybrid_top1":
             selected = candidates[:1]
@@ -629,6 +638,7 @@ def build_qa_engine(
         try:
             return LiveRagEngine(
                 knowledge_dir=k_dir,
+                index_dir=assets / "runtime/e5-cache",
                 embedder_dir=e_dir,
                 reranker_dir=r_dir if r_dir.is_dir() else None,
                 llm_url=llm_url,

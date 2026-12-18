@@ -1,0 +1,38 @@
+{
+  "base": {
+    "total_questions": 50,
+    "prediction_records": 50,
+    "missing_predictions": 0,
+    "scored_questions": 50,
+    "exact_match_count": 21,
+    "exact_match_percent": 42.0,
+    "character_f1_percent": 74.53116295005229,
+    "retrieval_hit_at_k_percent": null,
+    "top_k": 4,
+    "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+    "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved"
+  },
+  "lora": {
+    "total_questions": 50,
+    "prediction_records": 50,
+    "missing_predictions": 0,
+    "scored_questions": 50,
+    "exact_match_count": 38,
+    "exact_match_percent": 76.0,
+    "character_f1_percent": 91.20690898368916,
+    "retrieval_hit_at_k_percent": null,
+    "top_k": 4,
+    "metric_note": "Project-level normalized EM and character-overlap F1; not the official CMRC scorer or leaderboard.",
+    "normalization": "Unicode NFKC, casefold, whitespace/quote removal and terminal sentence punctuation removal; numeric separators and mathematical symbols are preserved"
+  },
+  "changes_pp": {
+    "exact_match_percent": 34.0,
+    "character_f1_percent": 16.67574603363687
+  },
+  "improved": 19,
+  "regressed": 2,
+  "unchanged": 29,
+  "strategy": "hybrid_top1",
+  "dataset": "CMRC2018 dev smoke50",
+  "input_sha256": "d3b840e9c58f9d8c76ee80f871bc8184b9cd889968f8930c42c1cb94b79f54a0"
+}

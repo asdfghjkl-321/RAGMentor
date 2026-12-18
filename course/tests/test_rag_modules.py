@@ -112,10 +112,6 @@ class FusionTests(unittest.TestCase):
         self.assertEqual([f["vector_score"] for f in fused], [0.9, 0.05])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class AdaptiveSelectionTests(unittest.TestCase):
     def test_gap_delta_is_top1_minus_top4(self):
         self.assertEqual(compute_gap_delta({"score": 0.9}, {"score": 0.1}), 0.8)

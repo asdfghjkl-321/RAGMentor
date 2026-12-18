@@ -37,6 +37,7 @@ class VectorIndex:
         norms = np.linalg.norm(matrix, axis=1, keepdims=True)
         norms[norms == 0] = 1.0
         self.chunks = chunks
+        self.positions = {chunk["chunk_id"]: i for i, chunk in enumerate(chunks)}
         self.matrix = matrix / norms
 
     def search(self, query_vector, top_k=10, source_ids=None):

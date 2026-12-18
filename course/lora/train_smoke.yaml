@@ -5,7 +5,7 @@
 do_train: true
 
 ### 模型：必须是 HF 原始权重，不能用 GGUF
-model_name_or_path: E:/下载/RAGMentor-main/RAGAssets/models/Qwen2.5-3B-Instruct
+model_name_or_path: ../RAGAssets/models/Qwen2.5-3B-Instruct
 
 ### 4bit QLoRA 量化
 quantization_method: bnb
@@ -23,7 +23,7 @@ lora_target: q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj,down_proj
 ### 数据与模板
 template: qwen
 dataset: ragmentor_smoke
-dataset_dir: course/lora
+dataset_dir: ../RAGAssets/data/lora
 cutoff_len: 512
 
 ### 训练超参（试跑规模）
@@ -43,5 +43,5 @@ seed: 42
 logging_steps: 2
 save_steps: 100
 report_to: tensorboard
-output_dir: E:/下载/RAGMentor-main/RAGAssets/runtime/saves/ragmentor-qlora-smoke
-overwrite_output_dir: true
+output_dir: ../RAGAssets/runtime/saves/ragmentor-qlora-smoke
+overwrite_output_dir: false

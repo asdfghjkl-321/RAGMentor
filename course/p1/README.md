@@ -9,7 +9,7 @@
 按项目 README 生成固定版本 CMRC2018 资产后，在仓库根目录执行以下命令，即可查看同一题的题干、参考答案、四组模型回答和实际输入的上下文。脚本逐组校验还原文本的 SHA256，运行时无需启动模型服务。
 
 ```powershell
-python -X utf8 course\p1\inspect_result.py DEV_49_QUERY_3 --assets-dir RAGAssets
+python -X utf8 course\p1\inspect_result.py DEV_49_QUERY_3 --assets-dir ../RAGAssets
 ```
 
 逐题结果含模型生成文本及 CMRC2018 来源标识。源数据由 CMRC2018 contributors 提供，使用固定提交 `c0eb1b6ba219847457e6af3180da722bbeb656af`。本目录内 `results/` 的评测数据沿用 CC BY-SA 4.0。题集、参考答案和知识库原文由复现者按固定版本本地生成。[数据来源](https://github.com/ymcui/cmrc2018/tree/c0eb1b6ba219847457e6af3180da722bbeb656af) · [许可](https://creativecommons.org/licenses/by-sa/4.0/)

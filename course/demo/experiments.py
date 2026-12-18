@@ -11,6 +11,7 @@ Reads the standard output directory produced by course/run_experiments.py (and P
           predictions.jsonl             (optional; enables latency stats & case viewer)
 """
 
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -30,6 +31,8 @@ CONFIG_LABELS = {
     "hybrid_top4": "混合检索（RRF）Top-4",
     "hybrid_top1": "混合检索（RRF）Top-1",
     "hybrid_top8": "混合检索（RRF）Top-8",
+    "hybrid_adaptive": "P3 向量分差选段",
+    "hybrid_selected": "上下文精选（RRF 72%）",
     "adaptive_context": "上下文精选（自适应）",
     "context_select": "上下文精选（自适应）",
     "hybrid_diversify": "混合检索 + 查询多样化",
@@ -37,6 +40,10 @@ CONFIG_LABELS = {
     "full_pipeline": "完整管线（重写 + 重排）",
     "hybrid_chunk200": "混合检索（切块 200）",
     "hybrid_chunk800": "混合检索（切块 800）",
+    "lora_base_top1": "P4 微调前 Base（4-bit Top-1）",
+    "lora_tuned_top1": "P4 微调后 +LoRA（4-bit Top-1）",
+    "lora_base_top4": "P4 微调前 Base（4-bit Top-4）",
+    "lora_tuned_top4": "P4 微调后 +LoRA（4-bit Top-4）",
 }
 
 CONFIG_ORDER = [
@@ -44,9 +51,14 @@ CONFIG_ORDER = [
     "vector_top4",
     "bm25_top4",
     "hybrid_top1",
+    "lora_base_top1",
+    "lora_tuned_top1",
+    "hybrid_selected",
     "adaptive_context",
     "context_select",
     "hybrid_top4",
+    "lora_base_top4",
+    "lora_tuned_top4",
     "hybrid_top8",
     "hybrid_diversify",
     "hybrid_rerank",
@@ -107,6 +119,21 @@ def _load_gold_index(gold_candidates):
             if records:
                 return records, candidate
     return {}, None
+
+
+@lru_cache(maxsize=2)
+def _group_results(path, modified_ns):
+    groups = {}
+    for row in _read_jsonl(path):
+        groups.setdefault(row["config"], []).append(row)
+    return groups
+
+
+def _packed(run_dir):
+    path = run_dir / "results.jsonl"
+    if path.is_file() and (run_dir / "configs.json").is_file():
+        return _group_results(path, path.stat().st_mtime_ns)
+    return {}
 
 
 class ExperimentRepository:
@@ -176,23 +203,29 @@ class ExperimentRepository:
             if metrics_path.is_file() and child.name not in summary_raw:
                 summary_raw[child.name] = _read_json(metrics_path)
 
+        packed = _packed(run_dir)
+        settings = _read_json(run_dir / "configs.json") if packed else {}
+        if packed:
+            meta.setdefault("title", "P1 全量评测 · 3,219 题")
+            meta.setdefault("description", "固定 Top1、Top4 与首段 RRF 得分 72% 筛选对照。"
+                            "题干和参考答案需加载 CMRC2018 评测包。")
         configs = []
         for name in _sort_config_names(list(summary_raw.keys())):
             metrics = dict(summary_raw[name])
             config_dir = run_dir / name
             pred_path = config_dir / "predictions.jsonl"
             cfg_path = config_dir / "config.json"
-            has_predictions = pred_path.is_file()
-            avg_lat = metrics.get("avg_latency_seconds")
+            has_predictions = pred_path.is_file() or name in packed
+            avg_lat = metrics.get("avg_latency_seconds", metrics.get("mean_latency_seconds"))
             p95_lat = metrics.get("p95_latency_seconds")
             if has_predictions and (avg_lat is None or p95_lat is None):
-                preds = _read_jsonl(pred_path)
+                preds = packed.get(name) or _read_jsonl(pred_path)
                 calc_avg, calc_p95 = _latency_stats(preds)
                 if avg_lat is None:
                     avg_lat = calc_avg
                 if p95_lat is None:
                     p95_lat = calc_p95
-            cfg_detail = _read_json(cfg_path).get("config") if cfg_path.is_file() else None
+            cfg_detail = _read_json(cfg_path).get("config") if cfg_path.is_file() else settings.get(name, {}).get("config")
             configs.append({
                 "name": name,
                 "label": CONFIG_LABELS.get(name, name),
@@ -254,6 +287,32 @@ class ExperimentRepository:
             ),
         }
 
+    def progress(self):
+        """Count unique completed IDs even before a run writes its summary."""
+        result = []
+        for root in self.search_dirs:
+            if not root.is_dir():
+                continue
+            for manifest in sorted(root.glob("*/run.json")):
+                if manifest.parent.name.startswith("."):
+                    continue
+                meta = _read_json(manifest)
+                total = meta.get("count") or meta.get("limit")
+                if not total:
+                    total = 50 if meta.get("test_set") == "smoke" else 3219
+                for config in sorted(manifest.parent.glob("*/config.json")):
+                    path = config.with_name("predictions.jsonl")
+                    ids = set()
+                    if path.is_file():
+                        with path.open("rb") as f:
+                            for line in f:
+                                if not line.endswith(b"\n"):
+                                    continue
+                                ids.add(json.loads(line)["question_id"])
+                    result.append({"run": manifest.parent.name, "config": config.parent.name,
+                                   "done": len(ids), "total": total})
+        return result
+
     def list_runs(self):
         runs = []
         for run_dir, is_sample in self._iter_run_roots():
@@ -277,10 +336,11 @@ class ExperimentRepository:
         if not config_name or "/" in config_name or "\\" in config_name or ".." in config_name:
             raise FileNotFoundError("Invalid config name")
         pred_path = run_dir / config_name / "predictions.jsonl"
-        if not pred_path.is_file():
+        packed = _packed(run_dir)
+        if config_name not in packed and not pred_path.is_file():
             raise FileNotFoundError("No predictions.jsonl for config: " + config_name)
 
-        predictions = _read_jsonl(pred_path)
+        predictions = packed.get(config_name) or _read_jsonl(pred_path)
         gold_candidates = [
             run_dir / "gold.jsonl",
             *self.gold_files,
@@ -315,7 +375,11 @@ class ExperimentRepository:
                 if references
                 else None
             )
-            if gold_sources and "retrieved_source_ids" in row:
+            if config_name in packed:
+                is_em = bool(row["exact_match"])
+                f1 = round(row["character_f1"] * 100, 1)
+                retrieval_hit = row["retrieval_hit"]
+            elif config_name != "no_rag" and gold_sources and "retrieved_source_ids" in row:
                 retrieval_hit = bool(set(retrieved[:top_k]) & set(gold_sources))
             else:
                 retrieval_hit = None

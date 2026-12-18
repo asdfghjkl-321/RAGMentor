@@ -1,43 +1,34 @@
-# 12 附录
+# 12 复现与来源
 
-## 12.1 复现步骤
+## 12.1 本机复现
+
+从项目的 cmrc2018-v1.0 发布页下载评测、知识库和训练集压缩包，合并解压至仓库同级的 RAGAssets。以下命令在仓库根目录执行，评测依赖见 course/requirements-eval.txt。实时模型与 LoRA 的权重要求见部署文档。
 
 ```powershell
-python course/bootstrap.py
-python course/download_models.mjs
-python course/download_reranker.py
-python course/prepare_cmrc.py
 python course/data_stats.py
 python course/leakage_check.py
-python course/run_experiments.py --knowledge smoke --test-set smoke
-python course/run_experiments.py --knowledge full --test-set smoke `
-  --run-name smoke50-fullkb-v1 `
-  --configs vector_top4 bm25_top4 hybrid_top4 hybrid_top1
-python course/scale_compare.py
-python course/report/build_report.py
+python course/p1/inspect_result.py DEV_49_QUERY_3 --assets-dir ../RAGAssets
+python course/step3_gap_analysis.py --scores course/p3/results/similarities.jsonl
+python course/lora/lora_eval.py --prepare-only
+python course/lora/lora_eval.py --score-only --dashboard
+python -m unittest discover -s course/tests
+python course/demo/local.py
 ```
 
-## 12.2 AI 辅助披露
+本机预览无需推理模型。要生成新回答，先按 README 准备 llama.cpp、E5 与 Qwen，运行 node course/download_models.mjs 获取校验过的模型文件。报告由 python course/report/build_report.py 生成。
 
-本项目的代码、实验脚本、报告文字均在 AI 辅助下完成，具体边界如下：
+## 12.2 证据位置
 
-- AI 辅助完成：环境搭建与依赖排障、检索与重排模块实现、实验脚本、
-  数据统计与泄漏核验脚本、报告初稿。
-- 人工确认：数据集选型与适配口径、实验设计与单变量原则、
-  结论解释、最终报告定稿。
-- 全部实验结果均可由仓库脚本重跑复核，逐题预测落盘在
-  `RAGAssets/experiments/<run>/<config>/predictions.jsonl`。
-
-## 12.3 许可与署名
-
-| 组件 | 许可 |
+| 内容 | 路径 |
 |---|---|
-| CMRC 2018 数据 | CC-BY-SA-4.0 |
-| Qwen2.5-3B-Instruct | Apache-2.0 |
-| multilingual-e5-small | MIT |
-| bge-reranker-base | MIT |
-| AnythingLLM | MIT |
-| llama.cpp | MIT |
+| 统计、查重和扩库 | course/analysis/ |
+| 全量逐题记录和输入指纹 | course/p1/results/ |
+| 选段校准和逐题选择 | course/p3/results/ |
+| 微调曲线、训练集与未见题对照 | course/lora/results/ |
+| 拒答与证据替换 | course/p5/results/ |
 
-派生数据保留 CMRC2018 署名并沿用 CC-BY-SA-4.0。
-`RAGAssets/runtime/`（密钥、数据库、日志）不入库、不分发。
+## 12.3 来源、许可与 AI 辅助
+
+CMRC2018 由 Cui 等及 CMRC2018 贡献者提供，项目以固定提交 c0eb1b6 为基础清洗、切分和抽样。衍生数据沿用 CC BY-SA 4.0。AnythingLLM 和模型组件的来源与版本见项目 README。运行时密钥、日志和模型权重均保存在仓库之外。
+
+项目在环境搭建、代码实现、实验核验、报告编写与排版中使用了 AI 编程助手。文中区分了组员提交的实测记录、本地复算、离线回放以及不同量化推理后端的实验口径。
